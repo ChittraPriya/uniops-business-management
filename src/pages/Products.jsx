@@ -6,6 +6,7 @@ import PageHeader from '../components/ui/PageHeader';
 import StatusBadge from '../components/ui/StatusBadge';
 import CategoryIcon from '../components/ui/CategoryIcon';
 import Modal from '../components/ui/Modal';
+import { formatINR } from '../utils/currency';
 
 function stockLabel(cases, reorder) {
   if (cases === 0) return 'Out of Stock';
@@ -160,10 +161,10 @@ export default function Products() {
                     </td>
                     <td className="px-3 py-3.5 text-[#5A6B78]">{p.packSize}</td>
                     <td className="px-3 py-3.5 text-right font-mono font-semibold tabular-nums text-[#253746]">
-                      ${p.wholesalePrice.toFixed(2)}
+                      {formatINR(p.wholesalePrice)}
                     </td>
                     <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#5A6B78]">
-                      ${p.retailMrp.toFixed(2)}
+                      {formatINR(p.retailMrp)}
                     </td>
                     <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#1B6B41]">
                       {p.marginPct}%
@@ -197,7 +198,7 @@ export default function Products() {
                   <div>
                     <p className="text-[11px] text-[#82929E]">Wholesale Case</p>
                     <p className="font-mono text-[17px] font-bold text-[#253746] tabular-nums">
-                      ${p.wholesalePrice.toFixed(2)}
+                      {formatINR(p.wholesalePrice)}
                     </p>
                   </div>
                   <span className="font-mono text-[12px] font-medium text-[#1B6B41] tabular-nums">
@@ -255,7 +256,7 @@ export default function Products() {
           </label>
           <div className="grid grid-cols-3 gap-3">
             <label className="block">
-              <span className="text-[12.5px] font-medium text-[#253746]">Wholesale ($)</span>
+              <span className="text-[12.5px] font-medium text-[#253746]">Wholesale (₹)</span>
               <input
                 type="number"
                 step="0.01"
@@ -265,7 +266,7 @@ export default function Products() {
               />
             </label>
             <label className="block">
-              <span className="text-[12.5px] font-medium text-[#253746]">MRP ($)</span>
+              <span className="text-[12.5px] font-medium text-[#253746]">MRP (₹)</span>
               <input
                 type="number"
                 step="0.01"

@@ -17,6 +17,7 @@ import {
 import { useOperations } from '../context/OperationsContext';
 import StatusBadge from '../components/ui/StatusBadge';
 import Avatar from '../components/ui/Avatar';
+import { formatINR } from '../utils/currency';
 
 const DETAIL_TABS = ['Overview', 'Checklist', 'Items', 'Invoice', 'Activity'];
 
@@ -293,10 +294,10 @@ export default function OrderDetail() {
                         <td className="px-3 py-3 font-mono text-[12px] text-[#5A6B78]">{item.sku}</td>
                         <td className="px-3 py-3 text-right tabular-nums text-[#253746]">{item.qty}</td>
                         <td className="px-3 py-3 text-right font-mono tabular-nums text-[#5A6B78]">
-                          ${item.unitPrice.toFixed(2)}
+                          {formatINR(item.unitPrice)}
                         </td>
                         <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums text-[#253746]">
-                          ${(item.qty * item.unitPrice).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          {formatINR(item.qty * item.unitPrice)}
                         </td>
                       </tr>
                     ))}
@@ -319,25 +320,25 @@ export default function OrderDetail() {
                     <div className="flex justify-between gap-2 text-[#5A6B78]">
                       <dt>Products ({order.items.length} SKUs)</dt>
                       <dd className="font-mono font-medium text-[#253746] tabular-nums">
-                        ${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {formatINR(subtotal)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2 text-[#5A6B78]">
                       <dt>Regional Delivery Fee</dt>
                       <dd className="font-mono font-medium text-[#253746] tabular-nums">
-                        ${order.deliveryFee.toFixed(2)}
+                        {formatINR(order.deliveryFee)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2 border-t border-[#E6ECEA] pt-2.5 font-semibold text-[#253746]">
                       <dt>Subtotal</dt>
                       <dd className="font-mono tabular-nums">
-                        ${(subtotal + order.deliveryFee).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {formatINR(subtotal + order.deliveryFee)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2 text-[#5A6B78]">
                       <dt>Tax (8.25%)</dt>
                       <dd className="font-mono font-medium text-[#253746] tabular-nums">
-                        ${tax.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {formatINR(tax)}
                       </dd>
                     </div>
                   </dl>
@@ -346,7 +347,7 @@ export default function OrderDetail() {
                 <div className="flex items-center justify-between bg-[#E3F3E9] px-5 py-3.5">
                   <span className="font-display text-[15px] font-bold text-[#123E3A]">Total</span>
                   <span className="font-mono text-[20px] font-bold text-[#123E3A] tabular-nums">
-                    ${grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatINR(grandTotal)}
                   </span>
                 </div>
               </section>

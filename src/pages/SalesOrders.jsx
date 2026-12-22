@@ -8,6 +8,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import Avatar from '../components/ui/Avatar';
 import CategoryIcon from '../components/ui/CategoryIcon';
 import NewOrderModal from '../components/NewOrderModal';
+import { formatINR } from '../utils/currency';
 
 const TABS = ['All', 'Scheduled', 'In Progress', 'Delivered', 'Overdue'];
 
@@ -40,7 +41,7 @@ export default function SalesOrders() {
     <div>
       <PageHeader
         title="Sales Orders"
-        subtitle={`Click any order row to inspect fulfillment checklists, line items, and invoice summaries. Showing $${totalValue.toLocaleString('en-US', { minimumFractionDigits: 2 })} across ${filtered.length} orders.`}
+        subtitle={`Click any order row to inspect fulfillment checklists, line items, and invoice summaries. Showing ${formatINR(totalValue)} across ${filtered.length} orders.`}
         actions={
           <button
             type="button"
@@ -143,7 +144,7 @@ export default function SalesOrders() {
                     </div>
                   </td>
                   <td className="px-3 py-3.5 text-right font-mono text-[13px] font-semibold text-[#253746] tabular-nums">
-                    ${order.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatINR(order.amount)}
                   </td>
                   <td className="px-3 py-3.5 text-center">
                     <StatusBadge status={order.status} />

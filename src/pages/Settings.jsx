@@ -18,7 +18,7 @@ export default function Settings() {
   const [org, setOrg] = useState({
     company: 'UniOps Wholesale Distribution',
     taxId: 'EIN 47-8291042',
-    currency: 'USD ($)',
+    currency: 'INR (₹)',
     timezone: 'America/Chicago (CST)',
     address: '2400 Industrial Pkwy, Austin, TX 78744',
   });
@@ -109,8 +109,8 @@ export default function Settings() {
                     onChange={(e) => setOrg((o) => ({ ...o, currency: e.target.value }))}
                     className="mt-1.5 h-10 w-full rounded-lg border border-[#DCE3E1] bg-white px-3 text-[13.5px] focus:border-[#123E3A] focus:outline-none"
                   >
-                    <option>USD ($)</option>
                     <option>INR (₹)</option>
+                    <option>USD ($)</option>
                     <option>EUR (€)</option>
                     <option>GBP (£)</option>
                   </select>

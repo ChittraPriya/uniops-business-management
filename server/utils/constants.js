@@ -1,0 +1,79 @@
+export const ROLES = Object.freeze({
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  BUSINESS_ADMIN: 'BUSINESS_ADMIN',
+  SALES_EXECUTIVE: 'SALES_EXECUTIVE',
+  INVENTORY_MANAGER: 'INVENTORY_MANAGER',
+  LOGISTICS_MANAGER: 'LOGISTICS_MANAGER',
+});
+
+export const ROLE_VALUES = Object.freeze(Object.values(ROLES));
+
+export const TENANT_ROLE_VALUES = Object.freeze(
+  ROLE_VALUES.filter((role) => role !== ROLES.SUPER_ADMIN)
+);
+
+export const ORDER_STATUSES = Object.freeze({
+  DRAFT: 'DRAFT',
+  PENDING: 'PENDING',
+  CONFIRMED: 'CONFIRMED',
+  PROCESSING: 'PROCESSING',
+  PACKED: 'PACKED',
+  SHIPPED: 'SHIPPED',
+  DELIVERED: 'DELIVERED',
+  CANCELLED: 'CANCELLED',
+});
+
+export const ORDER_STATUS_VALUES = Object.freeze(Object.values(ORDER_STATUSES));
+
+export const PAYMENT_STATUSES = Object.freeze({
+  UNPAID: 'UNPAID',
+  PARTIALLY_PAID: 'PARTIALLY_PAID',
+  PAID: 'PAID',
+  OVERDUE: 'OVERDUE',
+  VOID: 'VOID',
+});
+
+export const PAYMENT_STATUS_VALUES = Object.freeze(Object.values(PAYMENT_STATUSES));
+
+export const SHIPMENT_STATUSES = Object.freeze({
+  PENDING: 'PENDING',
+  PACKED: 'PACKED',
+  DISPATCHED: 'DISPATCHED',
+  IN_TRANSIT: 'IN_TRANSIT',
+  OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+  DELIVERED: 'DELIVERED',
+  CANCELLED: 'CANCELLED',
+});
+
+export const SHIPMENT_STATUS_VALUES = Object.freeze(Object.values(SHIPMENT_STATUSES));
+
+export const INVENTORY_TX_TYPES = Object.freeze({
+  STOCK_IN: 'STOCK_IN',
+  STOCK_OUT: 'STOCK_OUT',
+  ADJUSTMENT: 'ADJUSTMENT',
+  ORDER_CONFIRMATION: 'ORDER_CONFIRMATION',
+  ORDER_CANCELLATION_RESTORE: 'ORDER_CANCELLATION_RESTORE',
+});
+
+export const INVENTORY_TX_TYPE_VALUES = Object.freeze(
+  Object.values(INVENTORY_TX_TYPES)
+);
+
+export const INVENTORY_REF_TYPES = Object.freeze([
+  'ORDER',
+  'SUPPLIER',
+  'MANUAL',
+  'RETURN',
+]);
+
+export const ENTITY_TYPES = Object.freeze([
+  'ORGANIZATION',
+  'USER',
+  'CUSTOMER',
+  'PRODUCT',
+  'SUPPLIER',
+  'ORDER',
+  'INVOICE',
+  'INVENTORY_TRANSACTION',
+  'SHIPMENT',
+]);

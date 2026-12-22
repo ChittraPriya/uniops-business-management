@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import Modal from './ui/Modal';
 import { useOperations } from '../context/OperationsContext';
 import { BRAND_ASSETS, ORDER_CATEGORIES } from '../data/mockOperations';
+import { formatINR } from '../utils/currency';
 
 export default function NewOrderModal({ open, onClose }) {
   const { customers, products, addOrder } = useOperations();
@@ -190,7 +191,7 @@ export default function NewOrderModal({ open, onClose }) {
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.sku} — {p.name} (${p.wholesalePrice.toFixed(2)})
+                      {p.sku} — {p.name} ({formatINR(p.wholesalePrice)})
                     </option>
                   ))}
                 </select>
@@ -227,7 +228,7 @@ export default function NewOrderModal({ open, onClose }) {
           <div>
             <p className="text-[12px] text-[#5A6B78]">Estimated Subtotal (excl. tax & delivery)</p>
             <p className="font-display text-[20px] font-bold text-[#123E3A] tabular-nums">
-              ${computedTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatINR(computedTotal)}
             </p>
           </div>
           <div className="flex items-center gap-2.5">

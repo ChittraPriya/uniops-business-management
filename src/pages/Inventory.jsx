@@ -5,6 +5,7 @@ import PageHeader from '../components/ui/PageHeader';
 import KpiCard from '../components/ui/KpiCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
+import { formatINRWhole } from '../utils/currency';
 
 export default function Inventory() {
   const { products, adjustInventory, globalSearch } = useOperations();
@@ -53,11 +54,11 @@ export default function Inventory() {
       />
 
       <div className="mb-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard icon={Boxes} label="Total Cases on Hand" value={totalCases.toLocaleString('en-US')} tone="teal" />
+        <KpiCard icon={Boxes} label="Total Cases on Hand" value={totalCases.toLocaleString('en-IN')} tone="teal" />
         <KpiCard
           icon={Warehouse}
           label="Inventory Value"
-          value={`$${Math.round(inventoryValue).toLocaleString('en-US')}`}
+          value={formatINRWhole(inventoryValue)}
           tone="sky"
         />
         <KpiCard icon={AlertTriangle} label="Low Stock SKUs" value={lowCount} tone="amber" />

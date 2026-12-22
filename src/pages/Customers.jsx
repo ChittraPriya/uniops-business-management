@@ -5,6 +5,7 @@ import PageHeader from '../components/ui/PageHeader';
 import KpiCard from '../components/ui/KpiCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
+import { formatINRWhole } from '../utils/currency';
 
 const TABS = ['All', 'Active', 'Credit Hold', 'New'];
 
@@ -94,13 +95,13 @@ export default function Customers() {
         <KpiCard
           icon={Wallet}
           label="Open Receivables"
-          value={`$${totalBalance.toLocaleString('en-US')}`}
+          value={formatINRWhole(totalBalance)}
           tone="amber"
         />
         <KpiCard
           icon={Building2}
           label="Approved Credit"
-          value={`$${(totalCredit / 1000).toFixed(0)}k`}
+          value={formatINRWhole(totalCredit)}
           tone="sky"
         />
         <KpiCard icon={ShieldAlert} label="Credit Holds" value={holds} tone="red" />
@@ -153,10 +154,10 @@ export default function Customers() {
                   <td className="px-3 py-3.5 text-[#253746]">{c.contact}</td>
                   <td className="px-3 py-3.5 text-[#5A6B78]">{c.region}</td>
                   <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#253746]">
-                    ${c.creditLimit.toLocaleString('en-US')}
+                    {formatINRWhole(c.creditLimit)}
                   </td>
                   <td className="px-3 py-3.5 text-right font-mono font-semibold tabular-nums text-[#253746]">
-                    ${c.balanceDue.toLocaleString('en-US')}
+                    {formatINRWhole(c.balanceDue)}
                   </td>
                   <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#5A6B78]">
                     {c.totalOrders}
@@ -198,13 +199,13 @@ export default function Customers() {
               <div className="rounded-xl border border-[#E2E8E6] p-3.5">
                 <p className="text-[12px] text-[#5A6B78]">Credit Limit</p>
                 <p className="mt-1 font-mono text-[18px] font-bold text-[#123E3A] tabular-nums">
-                  ${selected.creditLimit.toLocaleString('en-US')}
+                  {formatINRWhole(selected.creditLimit)}
                 </p>
               </div>
               <div className="rounded-xl border border-[#E2E8E6] p-3.5">
                 <p className="text-[12px] text-[#5A6B78]">Balance Due</p>
                 <p className="mt-1 font-mono text-[18px] font-bold text-[#E87524] tabular-nums">
-                  ${selected.balanceDue.toLocaleString('en-US')}
+                  {formatINRWhole(selected.balanceDue)}
                 </p>
               </div>
             </div>
@@ -246,7 +247,7 @@ export default function Customers() {
               </select>
             </label>
             <label className="block">
-              <span className="text-[12.5px] font-medium text-[#253746]">Credit Limit ($)</span>
+              <span className="text-[12.5px] font-medium text-[#253746]">Credit Limit (₹)</span>
               <input
                 type="number"
                 value={form.creditLimit}

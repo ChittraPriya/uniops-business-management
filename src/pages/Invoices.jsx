@@ -5,6 +5,7 @@ import PageHeader from '../components/ui/PageHeader';
 import KpiCard from '../components/ui/KpiCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
+import { formatINR, formatINRWhole } from '../utils/currency';
 
 const TABS = ['All', 'Paid', 'Sent', 'Overdue', 'Draft'];
 
@@ -44,25 +45,25 @@ export default function Invoices() {
         <KpiCard
           icon={FileText}
           label="Total Invoiced"
-          value={`$${Math.round(totalInvoiced).toLocaleString('en-US')}`}
+          value={formatINRWhole(totalInvoiced)}
           tone="teal"
         />
         <KpiCard
           icon={CheckCircle2}
           label="Collected"
-          value={`$${Math.round(collected).toLocaleString('en-US')}`}
+          value={formatINRWhole(collected)}
           tone="green"
         />
         <KpiCard
           icon={Clock}
           label="Pending (Net 30)"
-          value={`$${Math.round(pending).toLocaleString('en-US')}`}
+          value={formatINRWhole(pending)}
           tone="sky"
         />
         <KpiCard
           icon={AlertCircle}
           label="Overdue"
-          value={`$${Math.round(overdue).toLocaleString('en-US')}`}
+          value={formatINRWhole(overdue)}
           tone="red"
         />
       </div>
@@ -115,7 +116,7 @@ export default function Invoices() {
                   <td className="px-3 py-3.5 text-[#5A6B78] tabular-nums">{inv.dueDate}</td>
                   <td className="px-3 py-3.5 text-[#5A6B78]">{inv.method}</td>
                   <td className="px-3 py-3.5 text-right font-mono font-semibold tabular-nums text-[#253746]">
-                    ${inv.total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatINR(inv.total)}
                   </td>
                   <td className="px-4 py-3.5 text-center">
                     <StatusBadge status={inv.status} />
@@ -145,20 +146,20 @@ export default function Invoices() {
                 <div className="flex justify-between text-[#5A6B78]">
                   <span>Subtotal</span>
                   <span className="font-mono tabular-nums text-[#253746]">
-                    ${preview.subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatINR(preview.subtotal)}
                   </span>
                 </div>
                 <div className="flex justify-between text-[#5A6B78]">
                   <span>Sales Tax</span>
                   <span className="font-mono tabular-nums text-[#253746]">
-                    ${preview.tax.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatINR(preview.tax)}
                   </span>
                 </div>
               </div>
               <div className="flex items-center justify-between bg-[#E3F3E9] px-4 py-3">
                 <span className="font-display text-[14px] font-bold text-[#123E3A]">Amount Due</span>
                 <span className="font-mono text-[19px] font-bold text-[#123E3A] tabular-nums">
-                  ${preview.total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  {formatINR(preview.total)}
                 </span>
               </div>
             </div>

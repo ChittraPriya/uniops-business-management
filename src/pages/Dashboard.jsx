@@ -28,6 +28,7 @@ import PageHeader from '../components/ui/PageHeader';
 import KpiCard from '../components/ui/KpiCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import Avatar from '../components/ui/Avatar';
+import { formatINR } from '../utils/currency';
 import CategoryIcon from '../components/ui/CategoryIcon';
 import NewOrderModal from '../components/NewOrderModal';
 
@@ -448,7 +449,7 @@ export default function Dashboard() {
                         </div>
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[13px] font-medium text-[#253746] tabular-nums">
-                        ${order.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {formatINR(order.amount)}
                       </td>
                       <td className="px-4 py-3 text-center">
                         <StatusBadge status={order.status} />

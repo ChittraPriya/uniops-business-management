@@ -270,6 +270,26 @@ This project provides practical experience with:
 - Integration testing and debugging.
 - AI-assisted development and code review.
 
+## Application Screenshots
+
+### Login
+![Login](screenshots/01-login.png)
+
+### Super Admin Dashboard
+![Super Admin Dashboard](screenshots/02-super-admin-dashboard.png)
+
+### Business Admin Dashboard
+![Business Admin Dashboard](screenshots/03-business-admin.png)
+
+### Inventory Management
+![Inventory Management](screenshots/04-inventory-management.png)
+
+### Sales Management
+![Sales Executive](screenshots/05-sales-executive.png)
+
+### Logistics Dashboard
+![Logistics](screenshots/06-logistics-manager.png)
+
 ## Author
 
 **Chittra Priya K**

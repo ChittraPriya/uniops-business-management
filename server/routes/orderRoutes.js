@@ -13,8 +13,17 @@ const router = Router();
 
 router.use(authenticate, requireTenantScope);
 
-router.get('/', orderController.listOrders);
-router.get('/:id', validateObjectId('id'), orderController.getOrderById);
+router.get(
+  '/',
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE, ROLES.INVENTORY_MANAGER, ROLES.LOGISTICS_MANAGER),
+  orderController.listOrders
+);
+router.get(
+  '/:id',
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE, ROLES.INVENTORY_MANAGER, ROLES.LOGISTICS_MANAGER),
+  validateObjectId('id'),
+  orderController.getOrderById
+);
 
 router.post(
   '/',
@@ -25,20 +34,14 @@ router.post(
 
 router.post(
   '/:id/confirm',
-  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE),
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN),
   validateObjectId('id'),
   orderController.confirmOrder
 );
 
 router.patch(
   '/:id/status',
-  authorize(
-    ROLES.SUPER_ADMIN,
-    ROLES.BUSINESS_ADMIN,
-    ROLES.SALES_EXECUTIVE,
-    ROLES.INVENTORY_MANAGER,
-    ROLES.LOGISTICS_MANAGER
-  ),
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.INVENTORY_MANAGER),
   validateObjectId('id'),
   validate(updateOrderStatusSchema),
   orderController.updateOrderStatus

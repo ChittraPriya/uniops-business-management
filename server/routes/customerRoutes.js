@@ -38,14 +38,14 @@ router.get(
 
 router.post(
   '/',
-  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE),
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN),
   validate(createCustomerSchema),
   customerController.createCustomer
 );
 
 router.patch(
   '/:id',
-  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE),
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN),
   validateObjectId('id'),
   validate(updateCustomerSchema),
   customerController.updateCustomer

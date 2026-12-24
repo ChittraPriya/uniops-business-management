@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { Organization } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { ROLES } from '../utils/constants.js';
 
@@ -9,7 +10,7 @@ import { ROLES } from '../utils/constants.js';
  * - For SUPER_ADMIN, an explicit organizationId can be selected via x-organization-id
  *   header or query.organizationId for tenant-scoped inspection/management.
  */
-export function requireTenantScope(req, _res, next) {
+export async function requireTenantScope(req, _res, next) {
   if (!req.user) {
     return next(new AppError('Authentication required.', 401, 'AUTH_REQUIRED'));
   }
@@ -30,7 +31,19 @@ export function requireTenantScope(req, _res, next) {
     if (!mongoose.Types.ObjectId.isValid(String(requestedOrgId))) {
       return next(new AppError('Invalid organizationId format.', 400, 'INVALID_ID'));
     }
-    req.tenantOrgId = new mongoose.Types.ObjectId(String(requestedOrgId));
+    let org;
+    try {
+      org = await Organization.findById(requestedOrgId).select('_id isActive');
+    } catch (err) {
+      return next(err);
+    }
+    if (!org) {
+      return next(new AppError('Organization not found.', 404, 'ORGANIZATION_NOT_FOUND'));
+    }
+    if (!org.isActive) {
+      return next(new AppError('Organization is inactive.', 403, 'ORGANIZATION_INACTIVE'));
+    }
+    req.tenantOrgId = org._id;
     return next();
   }
 

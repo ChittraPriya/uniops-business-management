@@ -13,19 +13,28 @@ const router = Router();
 
 router.use(authenticate, requireTenantScope);
 
-router.get('/', productController.listProducts);
-router.get('/:id', validateObjectId('id'), productController.getProductById);
+router.get(
+  '/',
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE, ROLES.INVENTORY_MANAGER, ROLES.LOGISTICS_MANAGER),
+  productController.listProducts
+);
+router.get(
+  '/:id',
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.SALES_EXECUTIVE, ROLES.INVENTORY_MANAGER, ROLES.LOGISTICS_MANAGER),
+  validateObjectId('id'),
+  productController.getProductById
+);
 
 router.post(
   '/',
-  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.INVENTORY_MANAGER),
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN),
   validate(createProductSchema),
   productController.createProduct
 );
 
 router.patch(
   '/:id',
-  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.INVENTORY_MANAGER),
+  authorize(ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN),
   validateObjectId('id'),
   validate(updateProductSchema),
   productController.updateProduct

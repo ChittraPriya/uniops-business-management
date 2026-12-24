@@ -1,8 +1,9 @@
-import { Customer, Invoice, Organization } from '../models/index.js';
+import { Customer, Invoice, Organization, Payment } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { generateDocCode } from '../utils/codeGenerator.js';
 import { PAYMENT_STATUSES } from '../utils/constants.js';
 import { buildPaginationMeta, escapeRegex, parsePagination } from '../utils/pagination.js';
+import { runWithOptionalTransaction } from '../utils/transactionHelper.js';
 import { recordAuditLog } from './auditService.js';
 
 function round2(num) {
@@ -159,11 +160,15 @@ export async function getPrintableInvoice(invoiceId, organizationId) {
   };
 }
 
-export async function recordInvoicePayment(invoiceId, { amount, notes }, organizationId, actor, ipAddress) {
+export async function recordInvoicePayment(
+  invoiceId,
+  { amount, notes, idempotencyKey },
+  organizationId,
+  actor,
+  ipAddress
+) {
   const invoice = await Invoice.findOne({ _id: invoiceId, organizationId });
-  if (!invoice) {
-    throw new AppError('Invoice not found.', 404, 'INVOICE_NOT_FOUND');
-  }
+  if (!invoice) throw new AppError('Invoice not found.', 404, 'INVOICE_NOT_FOUND');
   if (invoice.paymentStatus === PAYMENT_STATUSES.VOID) {
     throw new AppError('Cannot record payment against a void invoice.', 400, 'INVOICE_VOID');
   }
@@ -172,50 +177,142 @@ export async function recordInvoicePayment(invoiceId, { amount, notes }, organiz
   }
 
   const paymentAmount = round2(amount);
-  if (paymentAmount > invoice.balanceDue + 0.01) {
-    throw new AppError(
-      `Payment amount (${paymentAmount}) exceeds remaining balance (${invoice.balanceDue}).`,
-      400,
-      'PAYMENT_EXCEEDS_BALANCE'
+  const claimId = `${actor._id}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  const now = new Date();
+  const claimExpiresAt = new Date(now.getTime() + 120000);
+  let payment = await Payment.findOne({ organizationId, invoiceId, idempotencyKey });
+
+  if (payment) {
+    if (payment.amount !== paymentAmount || payment.customerId.toString() !== invoice.customerId.toString()) {
+      throw new AppError('Idempotency key was already used for a different payment.', 409, 'PAYMENT_KEY_REUSED');
+    }
+    if (payment.status === 'COMPLETED') {
+      throw new AppError('This payment request was already processed.', 409, 'DUPLICATE_PAYMENT');
+    }
+    payment = await Payment.findOneAndUpdate(
+      { _id: payment._id, organizationId, status: 'PROCESSING', claimExpiresAt: { $lte: now } },
+      { $set: { claimId, claimExpiresAt } },
+      { new: true }
     );
+    if (!payment) {
+      throw new AppError('This payment request is already being processed.', 409, 'PAYMENT_IN_PROGRESS');
+    }
+  } else {
+    try {
+      [payment] = await Payment.create([{
+        organizationId,
+        invoiceId,
+        customerId: invoice.customerId,
+        idempotencyKey,
+        amount: paymentAmount,
+        notes: notes || '',
+        status: 'PROCESSING',
+        claimId,
+        claimExpiresAt,
+        createdBy: actor._id,
+      }]);
+    } catch (err) {
+      if (err?.code === 11000) {
+        throw new AppError('This payment request already exists.', 409, 'DUPLICATE_PAYMENT');
+      }
+      throw err;
+    }
   }
 
-  invoice.amountPaid = round2(invoice.amountPaid + paymentAmount);
-  invoice.balanceDue = Math.max(0, round2(invoice.grandTotal - invoice.amountPaid));
-  invoice.paymentStatus =
-    invoice.balanceDue === 0 ? PAYMENT_STATUSES.PAID : PAYMENT_STATUSES.PARTIALLY_PAID;
-  if (notes) {
-    invoice.notes = invoice.notes ? `${invoice.notes}\n${notes}` : notes;
-  }
-  await invoice.save();
-
-  await Customer.updateOne(
-    { _id: invoice.customerId, organizationId },
-    [
-      {
-        $set: {
-          outstandingBalance: {
-            $max: [0, { $subtract: ['$outstandingBalance', paymentAmount] }],
-          },
+  let updatedInvoice;
+  try {
+    updatedInvoice = await runWithOptionalTransaction(async (session) => {
+      const options = session ? { session } : {};
+      const update = await Invoice.updateOne(
+        {
+          _id: invoiceId,
+          organizationId,
+          paymentStatus: { $ne: PAYMENT_STATUSES.VOID },
+          balanceDue: { $gte: paymentAmount },
+          appliedPaymentIds: { $ne: payment._id },
         },
-      },
-    ]
-  );
+        [{
+          $set: {
+            amountPaid: { $add: ['$amountPaid', { $literal: paymentAmount }] },
+            balanceDue: { $subtract: ['$balanceDue', { $literal: paymentAmount }] },
+            paymentStatus: {
+              $cond: [
+                { $lte: [{ $subtract: ['$balanceDue', { $literal: paymentAmount }] }, 0] },
+                PAYMENT_STATUSES.PAID,
+                PAYMENT_STATUSES.PARTIALLY_PAID,
+              ],
+            },
+            appliedPaymentIds: {
+              $setUnion: [{ $ifNull: ['$appliedPaymentIds', []] }, [{ $literal: payment._id }]],
+            },
+            ...(notes ? { notes: { $concat: [{ $ifNull: ['$notes', ''] }, { $literal: invoice.notes ? `\n${notes}` : notes }] } } : {}),
+          },
+        }],
+        options
+      );
+      let currentInvoice = await Invoice.findOne({ _id: invoiceId, organizationId }).session(session || null);
+      const alreadyApplied = currentInvoice?.appliedPaymentIds?.some((id) => id.toString() === payment._id.toString());
+      if (!alreadyApplied && update.modifiedCount === 0) {
+        if (!currentInvoice) throw new AppError('Invoice not found.', 404, 'INVOICE_NOT_FOUND');
+        if (currentInvoice.paymentStatus === PAYMENT_STATUSES.VOID) {
+          throw new AppError('Cannot record payment against a void invoice.', 400, 'INVOICE_VOID');
+        }
+        throw new AppError(
+          `Payment amount (${paymentAmount}) exceeds remaining balance (${currentInvoice.balanceDue}).`,
+          400,
+          'PAYMENT_EXCEEDS_BALANCE'
+        );
+      }
 
+      await Customer.updateOne(
+        { _id: invoice.customerId, organizationId, appliedPaymentIds: { $ne: payment._id } },
+        [{
+          $set: {
+            outstandingBalance: { $max: [0, { $subtract: ['$outstandingBalance', { $literal: paymentAmount }] }] },
+            appliedPaymentIds: {
+              $setUnion: [{ $ifNull: ['$appliedPaymentIds', []] }, [{ $literal: payment._id }]],
+            },
+          },
+        }],
+        options
+      );
+      const customer = await Customer.findOne({ _id: invoice.customerId, organizationId })
+        .select('_id appliedPaymentIds').session(session || null);
+      if (!customer) throw new AppError('Customer record missing for this invoice.', 404, 'CUSTOMER_NOT_FOUND');
+      if (!customer.appliedPaymentIds?.some((id) => id.toString() === payment._id.toString())) {
+        throw new AppError('Could not reconcile customer payment balance.', 500, 'PAYMENT_RECONCILIATION_FAILED');
+      }
+
+      await Payment.updateOne(
+        { _id: payment._id, organizationId, claimId },
+        { $set: { status: 'COMPLETED' }, $unset: { claimId: '', claimExpiresAt: '' } },
+        options
+      );
+      currentInvoice = await Invoice.findOne({ _id: invoiceId, organizationId }).session(session || null);
+      return currentInvoice;
+    });
+  } catch (err) {
+    await Payment.updateOne(
+      { _id: payment._id, organizationId, claimId, status: 'PROCESSING' },
+      { $set: { claimExpiresAt: new Date() } }
+    );
+    throw err;
+  }
+
+  if (!updatedInvoice) throw new AppError('Payment could not be reconciled.', 500, 'PAYMENT_RECONCILIATION_FAILED');
   await recordAuditLog({
     organizationId,
     userId: actor._id,
     action: 'INVOICE_PAYMENT_RECORDED',
     entity: 'INVOICE',
-    entityId: invoice._id,
+    entityId: updatedInvoice._id,
     details: {
-      invoiceNumber: invoice.invoiceNumber,
+      invoiceNumber: updatedInvoice.invoiceNumber,
       paymentAmount,
-      paymentStatus: invoice.paymentStatus,
-      balanceDue: invoice.balanceDue,
+      paymentStatus: updatedInvoice.paymentStatus,
+      balanceDue: updatedInvoice.balanceDue,
     },
     ipAddress,
   });
-
-  return invoice;
+  return updatedInvoice;
 }

@@ -19,7 +19,8 @@ export const createOrder = asyncHandler(async (req, res) => {
 export const listOrders = asyncHandler(async (req, res) => {
   const { items, meta } = await orderService.listOrders(
     req.query,
-    req.tenantOrgId
+    req.tenantOrgId,
+    req.user
   );
   return sendSuccess(res, {
     message: 'Sales orders fetched.',
@@ -29,7 +30,7 @@ export const listOrders = asyncHandler(async (req, res) => {
 });
 
 export const getOrderById = asyncHandler(async (req, res) => {
-  const order = await orderService.getOrderById(req.params.id, req.tenantOrgId);
+  const order = await orderService.getOrderById(req.params.id, req.tenantOrgId, req.user);
   return sendSuccess(res, {
     message: 'Order details fetched.',
     data: order,

@@ -20,6 +20,7 @@ const { createProductSchema } = await import(
 const { stockAdjustSchema } = await import(
   '../validators/inventoryValidators.js'
 );
+const { stockOutSchema } = await import('../validators/inventoryValidators.js');
 const { createOrderSchema } = await import('../validators/orderValidators.js');
 const { updateDeliveryPartnerSchema } = await import(
   '../validators/shipmentValidators.js'
@@ -132,6 +133,16 @@ describe('Zod validator unit tests', () => {
     );
   });
 
+  it('requires a non-empty reason for manual stock-out', () => {
+    const base = {
+      productId: '507f1f77bcf86cd799439011',
+      quantity: 2,
+    };
+    assert.equal(stockOutSchema.body.safeParse(base).success, false);
+    assert.equal(stockOutSchema.body.safeParse({ ...base, reason: ' ' }).success, false);
+    assert.equal(stockOutSchema.body.safeParse({ ...base, reason: 'Damaged stock' }).success, true);
+  });
+
   it('validates order creation, delivery partner wrapper, and payment amount', () => {
     assert.equal(
       createOrderSchema.body.safeParse({
@@ -146,7 +157,13 @@ describe('Zod validator unit tests', () => {
       }).success,
       true
     );
-    assert.equal(recordPaymentSchema.body.safeParse({ amount: 0 }).success, false);
-    assert.equal(recordPaymentSchema.body.safeParse({ amount: 500 }).success, true);
+    assert.equal(
+      recordPaymentSchema.body.safeParse({ amount: 0, idempotencyKey: 'payment-test-001' }).success,
+      false
+    );
+    assert.equal(
+      recordPaymentSchema.body.safeParse({ amount: 500, idempotencyKey: 'payment-test-001' }).success,
+      true
+    );
   });
 });

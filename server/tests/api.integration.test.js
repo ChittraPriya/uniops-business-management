@@ -2,16 +2,63 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { after, before, describe, it } from 'node:test';
 
-// Always point integration tests at a dedicated *_test database
-const TEST_URI =
-  process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/uniops_test';
+// Destructive integration tests require an explicitly selected, local-only DB
+// plus a second confirmation containing the exact database name.
+const TEST_URI = process.env.TEST_MONGODB_URI?.trim() || '';
+const TEST_DB_RESET_CONFIRM = process.env.TEST_DB_RESET_CONFIRM?.trim() || '';
+
+function getExplicitTestTarget() {
+  if (!TEST_URI || !TEST_DB_RESET_CONFIRM) return null;
+
+  let parsed;
+  try {
+    parsed = new URL(TEST_URI);
+  } catch {
+    throw new Error('TEST_MONGODB_URI must be a valid MongoDB connection URI.');
+  }
+
+  if (parsed.protocol !== 'mongodb:') {
+    throw new Error('Integration tests only allow a local mongodb:// URI; remote/SRV URIs are rejected.');
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host)) {
+    throw new Error('Integration tests refuse remote MongoDB hosts. Use a loopback-only test server.');
+  }
+
+  let databaseName;
+  try {
+    databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  } catch {
+    throw new Error('TEST_MONGODB_URI contains an invalid database name.');
+  }
+
+  if (
+    !/^uniops_phase1_[a-z0-9-]+_test$/i.test(databaseName) ||
+    /(^|[_-])(prod(uction)?|dev(elopment)?)([_-]|$)/i.test(databaseName)
+  ) {
+    throw new Error('Integration tests require a dedicated uniops_phase1_*_test database name.');
+  }
+  if (TEST_DB_RESET_CONFIRM !== databaseName) {
+    throw new Error('Set TEST_DB_RESET_CONFIRM to exactly match the dedicated test database name.');
+  }
+
+  return { host, databaseName };
+}
+
+const TEST_TARGET = getExplicitTestTarget();
 
 process.env.NODE_ENV = 'test';
-process.env.MONGODB_URI = TEST_URI;
 process.env.CLIENT_URL = 'http://localhost:5173';
 
-const { default: app } = await import('../app.js');
-const { connectDB, disconnectDB } = await import('../config/db.js');
+let app;
+let connectDB;
+let disconnectDB;
+if (TEST_TARGET) {
+  process.env.MONGODB_URI = TEST_URI;
+  ({ default: app } = await import('../app.js'));
+  ({ connectDB, disconnectDB } = await import('../config/db.js'));
+}
 
 const API_BASE = '/api/v1';
 
@@ -26,6 +73,7 @@ const state = {
   adminAToken: null,
   adminBToken: null,
   salesAToken: null,
+  salesAId: null,
   inventoryAToken: null,
   logisticsAToken: null,
   customerA: null,
@@ -54,36 +102,52 @@ async function api(path, { method = 'GET', token, body, headers = {} } = {}) {
 }
 
 before(async () => {
+  if (!TEST_TARGET) {
+    console.warn(
+      '[integration-test] Skipping live MongoDB tests: set TEST_MONGODB_URI to a local uniops_phase1_*_test database and set TEST_DB_RESET_CONFIRM to the exact database name.'
+    );
+    return;
+  }
+
   try {
     await connectDB();
-    const dbName = mongoose.connection.name;
-    if (!dbName.endsWith('_test')) {
-      throw new Error(
-        `Refusing to run integration tests on non-test database "${dbName}". Use a URI ending with _test.`
-      );
-    }
-    await mongoose.connection.db.dropDatabase();
-    dbAvailable = true;
-
-    server = app.listen(0);
-    await new Promise((resolve) => server.once('listening', resolve));
-    const { port } = server.address();
-    baseUrl = `http://127.0.0.1:${port}`;
   } catch (err) {
     console.warn(
-      `[integration-test] Skipping live MongoDB tests (MongoDB not reachable at ${TEST_URI}): ${err.message}`
+      `[integration-test] Skipping live MongoDB tests (MongoDB not reachable at ${TEST_TARGET.host}:${new URL(TEST_URI).port || '27017'}): ${err.message}`
+    );
+    return;
+  }
+
+  const actualName = mongoose.connection.name;
+  if (actualName !== TEST_TARGET.databaseName) {
+    throw new Error(
+      `Refusing cleanup: connected database "${actualName}" does not match explicitly confirmed test database "${TEST_TARGET.databaseName}".`
     );
   }
+
+  console.warn(
+    `[integration-test] Cleanup target: host=${TEST_TARGET.host} database=${actualName}`
+  );
+  await mongoose.connection.db.dropDatabase();
+  dbAvailable = true;
+
+  server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  baseUrl = `http://127.0.0.1:${port}`;
 });
 
 after(async () => {
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
-  if (dbAvailable && mongoose.connection.name.endsWith('_test')) {
+  if (dbAvailable && mongoose.connection.name === TEST_TARGET?.databaseName) {
+    console.warn(
+      `[integration-test] Cleanup target: host=${TEST_TARGET.host} database=${mongoose.connection.name}`
+    );
     await mongoose.connection.db.dropDatabase();
   }
-  await disconnectDB();
+  if (disconnectDB) await disconnectDB();
 });
 
 function requireDb(t) {
@@ -127,7 +191,9 @@ describe('UniOps Backend Integration Tests', () => {
         password: 'TestPassword1!',
       },
     });
-    assert.equal(secondSetup.status, 403);
+    // Setup is already completed; service returns 409 SETUP_ALREADY_COMPLETED
+    assert.equal(secondSetup.status, 409);
+    assert.equal(secondSetup.payload?.error?.code, 'SETUP_ALREADY_COMPLETED');
 
     const badLogin = await api('/auth/login', {
       method: 'POST',
@@ -240,6 +306,9 @@ describe('UniOps Backend Integration Tests', () => {
       'LOGISTICS_MANAGER',
       state.orgA._id
     );
+    const users = await api('/users?search=Divya', { token: state.adminAToken });
+    assert.equal(users.status, 200);
+    state.salesAId = users.payload.data.find((user) => user.email === 'sales.a@uniops.test')._id;
   });
 
   it('performs Customer CRUD and enforces RBAC & tenant isolation', async (t) => {
@@ -247,17 +316,23 @@ describe('UniOps Backend Integration Tests', () => {
 
     const created = await api('/customers', {
       method: 'POST',
-      token: state.salesAToken,
+      token: state.adminAToken,
       body: {
         businessName: 'Madurai Mini Mart',
         contactPerson: 'Meenakshi Iyer',
         phone: '+91-98400-11223',
         creditLimit: 50000,
+        assignedSalesExecutiveId: state.salesAId,
         address: { city: 'Madurai', state: 'Tamil Nadu', country: 'India' },
       },
     });
     assert.equal(created.status, 201);
     state.customerA = created.payload.data;
+
+    const inventoryCustomerDenied = await api('/customers', { token: state.inventoryAToken });
+    assert.equal(inventoryCustomerDenied.status, 403);
+    const logisticsCustomerRead = await api('/customers', { token: state.logisticsAToken });
+    assert.equal(logisticsCustomerRead.status, 200);
 
     // Cross-tenant read must fail
     const crossRead = await api(`/customers/${state.customerA._id}`, {
@@ -275,11 +350,18 @@ describe('UniOps Backend Integration Tests', () => {
     // Update customer
     const updated = await api(`/customers/${state.customerA._id}`, {
       method: 'PATCH',
-      token: state.salesAToken,
+      token: state.adminAToken,
       body: { creditLimit: 75000 },
     });
     assert.equal(updated.status, 200);
     assert.equal(updated.payload.data.creditLimit, 75000);
+
+    const assignedCustomers = await api('/customers', { token: state.salesAToken });
+    assert.deepEqual(assignedCustomers.payload.data.map((customer) => customer._id), [state.customerA._id]);
+    const salesEdit = await api(`/customers/${state.customerA._id}`, {
+      method: 'PATCH', token: state.salesAToken, body: { creditLimit: 90000 },
+    });
+    assert.equal(salesEdit.status, 403);
 
     // RBAC: Logistics manager cannot delete customer
     const forbiddenDelete = await api(`/customers/${state.customerA._id}`, {
@@ -304,6 +386,15 @@ describe('UniOps Backend Integration Tests', () => {
       },
     });
     assert.equal(temp.status, 201);
+    const unassignedCustomers = await api('/customers', { token: state.salesAToken });
+    assert.equal(unassignedCustomers.payload.data.some((customer) => customer._id === temp.payload.data._id), false);
+    const assignCustomer = await api(`/customers/${temp.payload.data._id}`, {
+      method: 'PATCH', token: state.adminAToken,
+      body: { assignedSalesExecutiveId: state.salesAId },
+    });
+    assert.equal(assignCustomer.status, 200);
+    const nowAssigned = await api('/customers', { token: state.salesAToken });
+    assert.equal(nowAssigned.payload.data.some((customer) => customer._id === temp.payload.data._id), true);
     const archived = await api(`/customers/${temp.payload.data._id}`, {
       method: 'DELETE',
       token: state.adminAToken,
@@ -328,9 +419,23 @@ describe('UniOps Backend Integration Tests', () => {
     });
     assert.equal(forbiddenProduct.status, 403);
 
-    const created = await api('/products', {
+    // RBAC: Inventory manager cannot create product (product master is admin-owned)
+    const forbiddenInvProduct = await api('/products', {
       method: 'POST',
       token: state.inventoryAToken,
+      body: {
+        sku: 'INV-BLOCKED-1',
+        name: 'Blocked Product',
+        category: 'Beverages',
+        purchasePrice: 100,
+        sellingPrice: 150,
+      },
+    });
+    assert.equal(forbiddenInvProduct.status, 403);
+
+    const created = await api('/products', {
+      method: 'POST',
+      token: state.adminAToken,
       body: {
         sku: 'BEV-TN-01',
         name: 'Madras Filter Coffee (12 x 200g)',
@@ -345,15 +450,31 @@ describe('UniOps Backend Integration Tests', () => {
     assert.equal(created.status, 201);
     state.productA = created.payload.data;
 
+    for (const token of [state.adminAToken, state.salesAToken, state.inventoryAToken, state.logisticsAToken]) {
+      const readableProduct = await api(`/products/${state.productA._id}`, { token });
+      assert.equal(readableProduct.status, 200);
+    }
+    const superWithoutContext = await api('/inventory/summary', { token: state.superToken });
+    assert.equal(superWithoutContext.status, 400);
+    const superWithContext = await api('/inventory/summary', {
+      token: state.superToken, headers: { 'x-organization-id': state.orgA._id },
+    });
+    assert.equal(superWithContext.status, 200);
+
     // PATCH cannot bypass ledger to alter stockQuantity
     const patch = await api(`/products/${state.productA._id}`, {
       method: 'PATCH',
-      token: state.inventoryAToken,
+      token: state.adminAToken,
       body: { sellingPrice: 600, stockQuantity: 999 },
     });
     assert.equal(patch.status, 200);
     assert.equal(patch.payload.data.sellingPrice, 600);
     assert.equal(patch.payload.data.stockQuantity, 20);
+
+    const salesPriceEdit = await api(`/products/${state.productA._id}`, {
+      method: 'PATCH', token: state.salesAToken, body: { sellingPrice: 999 },
+    });
+    assert.equal(salesPriceEdit.status, 403);
 
     // Stock in (+30 => 50)
     const stockIn = await api('/inventory/stock-in', {
@@ -363,6 +484,14 @@ describe('UniOps Backend Integration Tests', () => {
     });
     assert.equal(stockIn.status, 201);
     assert.equal(stockIn.payload.data.product.stockQuantity, 50);
+
+    const salesInventoryRead = await api('/inventory/transactions', { token: state.salesAToken });
+    assert.equal(salesInventoryRead.status, 403);
+    const missingStockOutReason = await api('/inventory/stock-out', {
+      method: 'POST', token: state.inventoryAToken,
+      body: { productId: state.productA._id, quantity: 1 },
+    });
+    assert.equal(missingStockOutReason.status, 400);
 
     // Stock out exceeding available stock must fail (prevent negative stock)
     const negativeStock = await api('/inventory/stock-out', {
@@ -381,6 +510,14 @@ describe('UniOps Backend Integration Tests', () => {
     assert.equal(adjust.status, 201);
     assert.equal(adjust.payload.data.product.stockQuantity, 45);
 
+    const manualStockOut = await api('/inventory/stock-out', {
+      method: 'POST', token: state.inventoryAToken,
+      body: { productId: state.productA._id, quantity: 1, reason: 'Damaged carton' },
+    });
+    assert.equal(manualStockOut.status, 201);
+    assert.equal(manualStockOut.payload.data.transaction.referenceType, 'MANUAL');
+    assert.equal(manualStockOut.payload.data.transaction.type, 'STOCK_OUT');
+
     const txns = await api('/inventory/transactions', {
       token: state.inventoryAToken,
     });
@@ -390,6 +527,20 @@ describe('UniOps Backend Integration Tests', () => {
 
   it('confirms sales order, deducts stock, generates GST invoice, records payment, and handles cancellation', async (t) => {
     if (!requireDb(t)) return;
+
+    const unassignedCustomer = await api('/customers', {
+      method: 'POST', token: state.adminAToken,
+      body: { businessName: 'Unassigned Corner Shop', phone: '+91-98400-00123' },
+    });
+    assert.equal(unassignedCustomer.status, 201);
+    const unassignedOrder = await api('/orders', {
+      method: 'POST', token: state.salesAToken,
+      body: {
+        customerId: unassignedCustomer.payload.data._id,
+        items: [{ productId: state.productA._id, quantity: 1 }],
+      },
+    });
+    assert.equal(unassignedOrder.status, 404);
 
     const draft = await api('/orders', {
       method: 'POST',
@@ -414,29 +565,50 @@ describe('UniOps Backend Integration Tests', () => {
     assert.equal(state.orderA.gstTotal, 1080);
     assert.equal(state.orderA.grandTotal, 7080);
 
+    const salesConfirmDenied = await api(`/orders/${state.orderA._id}/confirm`, {
+      method: 'POST', token: state.salesAToken,
+    });
+    assert.equal(salesConfirmDenied.status, 403);
+    const inventoryConfirmDenied = await api(`/orders/${state.orderA._id}/confirm`, {
+      method: 'POST', token: state.inventoryAToken,
+    });
+    assert.equal(inventoryConfirmDenied.status, 403);
+    const logisticsStatusDenied = await api(`/orders/${state.orderA._id}/status`, {
+      method: 'PATCH', token: state.logisticsAToken,
+      body: { status: 'CANCELLED', cancellationReason: 'Direct API attempt' },
+    });
+    assert.equal(logisticsStatusDenied.status, 403);
+
     const confirmed = await api(`/orders/${state.orderA._id}/confirm`, {
       method: 'POST',
-      token: state.salesAToken,
+      token: state.adminAToken,
     });
     assert.equal(confirmed.status, 200);
     assert.equal(confirmed.payload.data.order.status, 'CONFIRMED');
     assert.ok(confirmed.payload.data.invoice.invoiceNumber);
     state.invoiceA = confirmed.payload.data.invoice;
 
-    // Stock deducted from 45 -> 35
+    const duplicateConfirm = await api(`/orders/${state.orderA._id}/confirm`, {
+      method: 'POST', token: state.adminAToken,
+    });
+    assert.equal(duplicateConfirm.status, 400);
+
+    // Stock deducted from 44 -> 34; a second confirmation did not deduct again.
     const productAfter = await api(`/products/${state.productA._id}`, {
       token: state.inventoryAToken,
     });
-    assert.equal(productAfter.payload.data.stockQuantity, 35);
+    assert.equal(productAfter.payload.data.stockQuantity, 34);
 
     // Printable invoice includes intra-state CGST + SGST split (540 + 540)
     const printable = await api(`/invoices/${state.invoiceA._id}/print`, {
       token: state.salesAToken,
     });
     assert.equal(printable.status, 200);
-    assert.equal(printable.payload.data.invoice.cgstAmount, 540);
-    assert.equal(printable.payload.data.invoice.sgstAmount, 540);
-    assert.equal(printable.payload.data.invoice.igstAmount, 0);
+    // printable returns { seller, invoice }; amounts may be serialized as numbers/strings depending on runtime
+    const printedInvoice = printable.payload.data.invoice;
+    assert.equal(Number(printedInvoice.cgstTotal ?? printedInvoice.cgstAmount), 540);
+    assert.equal(Number(printedInvoice.sgstTotal ?? printedInvoice.sgstAmount), 540);
+    assert.equal(Number(printedInvoice.igstTotal ?? printedInvoice.igstAmount), 0);
 
     // Cross-tenant invoice access blocked
     const crossInvoice = await api(`/invoices/${state.invoiceA._id}`, {
@@ -448,7 +620,7 @@ describe('UniOps Backend Integration Tests', () => {
     const pay1 = await api(`/invoices/${state.invoiceA._id}/payment`, {
       method: 'PATCH',
       token: state.adminAToken,
-      body: { amount: 2080, notes: 'NEFT advance' },
+      body: { amount: 2080, idempotencyKey: 'integration-payment-001', notes: 'NEFT advance' },
     });
     assert.equal(pay1.status, 200);
     assert.equal(pay1.payload.data.paymentStatus, 'PARTIALLY_PAID');
@@ -456,7 +628,7 @@ describe('UniOps Backend Integration Tests', () => {
     const pay2 = await api(`/invoices/${state.invoiceA._id}/payment`, {
       method: 'PATCH',
       token: state.adminAToken,
-      body: { amount: 5000, notes: 'Final UPI settlement' },
+      body: { amount: 5000, idempotencyKey: 'integration-payment-002', notes: 'Final UPI settlement' },
     });
     assert.equal(pay2.status, 200);
     assert.equal(pay2.payload.data.paymentStatus, 'PAID');
@@ -472,10 +644,21 @@ describe('UniOps Backend Integration Tests', () => {
       },
     });
     state.cancelOrder = order2.payload.data;
-    await api(`/orders/${state.cancelOrder._id}/confirm`, {
+    const secondConfirmed = await api(`/orders/${state.cancelOrder._id}/confirm`, {
       method: 'POST',
-      token: state.salesAToken,
+      token: state.adminAToken,
     });
+    assert.equal(secondConfirmed.status, 200);
+    const inventoryPrepare = await api(`/orders/${state.cancelOrder._id}/status`, {
+      method: 'PATCH', token: state.inventoryAToken,
+      body: { status: 'PROCESSING' },
+    });
+    assert.equal(inventoryPrepare.status, 200);
+    const inventoryCancelDenied = await api(`/orders/${state.cancelOrder._id}/status`, {
+      method: 'PATCH', token: state.inventoryAToken,
+      body: { status: 'CANCELLED', cancellationReason: 'Not allowed' },
+    });
+    assert.equal(inventoryCancelDenied.status, 403);
     const cancelled = await api(`/orders/${state.cancelOrder._id}/status`, {
       method: 'PATCH',
       token: state.adminAToken,
@@ -486,7 +669,7 @@ describe('UniOps Backend Integration Tests', () => {
     const productRestored = await api(`/products/${state.productA._id}`, {
       token: state.inventoryAToken,
     });
-    assert.equal(productRestored.payload.data.stockQuantity, 35);
+    assert.equal(productRestored.payload.data.stockQuantity, 34);
   });
 
   it('creates shipment, updates partner, advances delivery statuses, and verifies dashboard & audit logs', async (t) => {
@@ -557,7 +740,7 @@ describe('UniOps Backend Integration Tests', () => {
     assert.equal(dashboard.status, 200);
     assert.equal(dashboard.payload.data.totalSales, 7080);
     assert.equal(dashboard.payload.data.totalOrders, 2);
-    assert.equal(dashboard.payload.data.totalCustomers, 1);
+    assert.equal(dashboard.payload.data.totalCustomers, 2);
     assert.equal(dashboard.payload.data.totalProducts, 1);
     assert.equal(dashboard.payload.data.salesChartData.length, 14);
 

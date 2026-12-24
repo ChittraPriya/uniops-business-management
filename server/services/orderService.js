@@ -5,6 +5,7 @@ import {
   INVENTORY_TX_TYPES,
   ORDER_STATUSES,
   PAYMENT_STATUSES,
+  ROLES,
 } from '../utils/constants.js';
 import { buildPaginationMeta, escapeRegex, parsePagination } from '../utils/pagination.js';
 import { runWithOptionalTransaction } from '../utils/transactionHelper.js';
@@ -39,6 +40,12 @@ export async function createOrder(payload, organizationId, actor, ipAddress) {
       404,
       'CUSTOMER_NOT_FOUND'
     );
+  }
+  if (
+    actor.role === ROLES.SALES_EXECUTIVE &&
+    customer.assignedSalesExecutiveId?.toString() !== actor._id.toString()
+  ) {
+    throw new AppError('Customer is not assigned to this Sales Executive.', 404, 'CUSTOMER_NOT_FOUND');
   }
 
   // Merge duplicate product lines safely
@@ -158,6 +165,9 @@ export async function createOrder(payload, organizationId, actor, ipAddress) {
 }
 
 export async function confirmOrder(orderId, organizationId, actor, ipAddress) {
+  if (![ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN].includes(actor.role)) {
+    throw new AppError('You do not have permission to confirm orders.', 403, 'FORBIDDEN');
+  }
   const result = await runWithOptionalTransaction(async (session) => {
     const order = await Order.findOne({ _id: orderId, organizationId }).session(
       session || null
@@ -165,7 +175,10 @@ export async function confirmOrder(orderId, organizationId, actor, ipAddress) {
     if (!order) {
       throw new AppError('Order not found.', 404, 'ORDER_NOT_FOUND');
     }
-    if (![ORDER_STATUSES.DRAFT, ORDER_STATUSES.PENDING].includes(order.status)) {
+    if (
+      order.stockDeducted ||
+      ![ORDER_STATUSES.DRAFT, ORDER_STATUSES.PENDING].includes(order.status)
+    ) {
       throw new AppError(
         `Order ${order.orderNumber} cannot be confirmed from status "${order.status}".`,
         400,
@@ -274,6 +287,18 @@ export async function confirmOrder(orderId, organizationId, actor, ipAddress) {
 export async function updateOrderStatus(orderId, payload, organizationId, actor, ipAddress) {
   const { status: nextStatus, cancellationReason } = payload;
 
+  if (
+    ![ROLES.SUPER_ADMIN, ROLES.BUSINESS_ADMIN, ROLES.INVENTORY_MANAGER].includes(actor.role)
+  ) {
+    throw new AppError('You do not have permission to change order status.', 403, 'FORBIDDEN');
+  }
+  if (
+    actor.role === ROLES.INVENTORY_MANAGER &&
+    ![ORDER_STATUSES.PROCESSING, ORDER_STATUSES.PACKED].includes(nextStatus)
+  ) {
+    throw new AppError('Inventory Managers may only prepare confirmed orders.', 403, 'FORBIDDEN');
+  }
+
   const updated = await runWithOptionalTransaction(async (session) => {
     const order = await Order.findOne({ _id: orderId, organizationId }).session(
       session || null
@@ -368,12 +393,29 @@ export async function updateOrderStatus(orderId, payload, organizationId, actor,
   return updated.order;
 }
 
-export async function listOrders(query, organizationId) {
+export async function listOrders(query, organizationId, actor) {
   const { page, limit, skip } = parsePagination(query);
   const filter = { organizationId };
 
+  if (actor?.role === ROLES.SALES_EXECUTIVE) {
+    const assignedCustomers = await Customer.find({
+      organizationId,
+      assignedSalesExecutiveId: actor._id,
+    }).distinct('_id');
+    filter.customerId = { $in: assignedCustomers };
+  }
+
   if (query.status) filter.status = query.status;
-  if (query.customerId) filter.customerId = query.customerId;
+  if (query.customerId) {
+    if (actor?.role === ROLES.SALES_EXECUTIVE) {
+      const assigned = filter.customerId.$in.some(
+        (customerId) => customerId.toString() === query.customerId
+      );
+      filter.customerId = assigned ? query.customerId : { $in: [] };
+    } else {
+      filter.customerId = query.customerId;
+    }
+  }
   if (query.startDate || query.endDate) {
     filter.createdAt = {};
     if (query.startDate) filter.createdAt.$gte = new Date(query.startDate);
@@ -401,8 +443,16 @@ export async function listOrders(query, organizationId) {
   };
 }
 
-export async function getOrderById(orderId, organizationId) {
-  const order = await Order.findOne({ _id: orderId, organizationId })
+export async function getOrderById(orderId, organizationId, actor) {
+  const filter = { _id: orderId, organizationId };
+  if (actor?.role === ROLES.SALES_EXECUTIVE) {
+    const assignedCustomers = await Customer.find({
+      organizationId,
+      assignedSalesExecutiveId: actor._id,
+    }).distinct('_id');
+    filter.customerId = { $in: assignedCustomers };
+  }
+  const order = await Order.findOne(filter)
     .populate('customerId', 'businessName customerCode contactPerson phone email gstin address')
     .populate('invoiceId', 'invoiceNumber paymentStatus grandTotal balanceDue dueDate')
     .populate('createdBy', 'name email')

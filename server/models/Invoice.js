@@ -80,6 +80,7 @@ const invoiceSchema = new mongoose.Schema(
     gstTotal: { type: Number, required: true, min: 0 },
     grandTotal: { type: Number, required: true, min: 0 },
     amountPaid: { type: Number, default: 0, min: 0 },
+    appliedPaymentIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
     balanceDue: { type: Number, required: true, min: 0 },
     paymentStatus: {
       type: String,

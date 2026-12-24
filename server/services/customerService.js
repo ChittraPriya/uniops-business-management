@@ -3,11 +3,12 @@ import { AppError } from '../utils/AppError.js';
 import { generateDocCode } from '../utils/codeGenerator.js';
 import { buildPaginationMeta, escapeRegex, parsePagination } from '../utils/pagination.js';
 import { recordAuditLog } from './auditService.js';
+import { ROLES } from '../utils/constants.js';
 
 async function verifySalesExecutive(userId, organizationId) {
   if (!userId) return;
-  const user = await User.findOne({ _id: userId, organizationId }).select('_id isActive');
-  if (!user) {
+  const user = await User.findOne({ _id: userId, organizationId }).select('_id role isActive');
+  if (!user || user.role !== ROLES.SALES_EXECUTIVE || !user.isActive) {
     throw new AppError(
       'Assigned sales executive not found in this organization.',
       400,
@@ -50,9 +51,12 @@ export async function createCustomer(payload, organizationId, actor, ipAddress) 
   return customer;
 }
 
-export async function listCustomers(query, organizationId) {
+export async function listCustomers(query, organizationId, actor) {
   const { page, limit, skip } = parsePagination(query);
   const filter = { organizationId };
+  if (actor?.role === ROLES.SALES_EXECUTIVE) {
+    filter.assignedSalesExecutiveId = actor._id;
+  }
 
   if (query.isArchived === 'true') {
     filter.isArchived = true;
@@ -92,8 +96,12 @@ export async function listCustomers(query, organizationId) {
   };
 }
 
-export async function getCustomerWithHistory(customerId, organizationId) {
-  const customer = await Customer.findOne({ _id: customerId, organizationId }).populate(
+export async function getCustomerWithHistory(customerId, organizationId, actor) {
+  const filter = { _id: customerId, organizationId };
+  if (actor?.role === ROLES.SALES_EXECUTIVE) {
+    filter.assignedSalesExecutiveId = actor._id;
+  }
+  const customer = await Customer.findOne(filter).populate(
     'assignedSalesExecutiveId',
     'name email role'
   );

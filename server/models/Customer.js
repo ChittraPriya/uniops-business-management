@@ -75,6 +75,7 @@ const customerSchema = new mongoose.Schema(
       default: 0,
       min: [0, 'Outstanding balance cannot be negative'],
     },
+    appliedPaymentIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
     assignedSalesExecutiveId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

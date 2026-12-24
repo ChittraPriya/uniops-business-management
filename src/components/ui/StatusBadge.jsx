@@ -1,4 +1,4 @@
-const STATUS_STYLES = {
+﻿const STATUS_STYLES = {
   'In Progress': 'bg-[#DDF2EC] text-[#175B4B]',
   Scheduled: 'bg-[#DCEEF7] text-[#1B587A]',
   Delivered: 'bg-[#E2F4EA] text-[#1B6B41]',
@@ -17,15 +17,32 @@ const STATUS_STYLES = {
   High: 'bg-[#FDF0E2] text-[#9E4C0E]',
   Normal: 'bg-[#E2F4EA] text-[#1B6B41]',
   Low: 'bg-[#EDF1F0] text-[#4C5D6B]',
+  // backend enums
+  CONFIRMED: 'bg-[#DCEEF7] text-[#1B587A]',
+  PROCESSING: 'bg-[#DDF2EC] text-[#175B4B]',
+  PACKED: 'bg-[#DDF2EC] text-[#175B4B]',
+  SHIPPED: 'bg-[#E8E1F7] text-[#5B3FA8]',
+  DELIVERED: 'bg-[#E2F4EA] text-[#1B6B41]',
+  CANCELLED: 'bg-[#FCEAEA] text-[#9C2F25]',
+  PENDING: 'bg-[#FDF0E2] text-[#9E4C0E]',
+  DRAFT: 'bg-[#EDF1F0] text-[#4C5D6B]',
+  UNPAID: 'bg-[#FDF0E2] text-[#9E4C0E]',
+  PARTIALLY_PAID: 'bg-[#DCEEF7] text-[#1B587A]',
+  PAID: 'bg-[#E2F4EA] text-[#1B6B41]',
+  VOID: 'bg-[#EDF1F0] text-[#4C5D6B]',
+  DISPATCHED: 'bg-[#DCEEF7] text-[#1B587A]',
+  IN_TRANSIT: 'bg-[#DDF2EC] text-[#175B4B]',
+  OUT_FOR_DELIVERY: 'bg-[#DDF2EC] text-[#175B4B]',
 };
 
 export default function StatusBadge({ status }) {
-  const style = STATUS_STYLES[status] || 'bg-[#EDF1F0] text-[#4C5D6B]';
+  const label = String(status || '').replace(/_/g, ' ');
+  const style = STATUS_STYLES[status] || STATUS_STYLES[label] || 'bg-[#EDF1F0] text-[#4C5D6B]';
   return (
     <span
       className={`inline-flex items-center justify-center rounded-md px-2.5 py-1 text-[12px] leading-none font-semibold whitespace-nowrap ${style}`}
     >
-      {status}
+      {label}
     </span>
   );
 }

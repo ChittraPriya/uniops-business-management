@@ -19,8 +19,7 @@ router.get(
   authorize(
     ROLES.SUPER_ADMIN,
     ROLES.BUSINESS_ADMIN,
-    ROLES.INVENTORY_MANAGER,
-    ROLES.SALES_EXECUTIVE
+    ROLES.INVENTORY_MANAGER
   ),
   inventoryController.getSummary
 );
@@ -30,8 +29,7 @@ router.get(
   authorize(
     ROLES.SUPER_ADMIN,
     ROLES.BUSINESS_ADMIN,
-    ROLES.INVENTORY_MANAGER,
-    ROLES.SALES_EXECUTIVE
+    ROLES.INVENTORY_MANAGER
   ),
   inventoryController.listLowStock
 );

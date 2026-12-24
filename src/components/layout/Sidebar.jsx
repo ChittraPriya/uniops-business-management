@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+﻿import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
@@ -11,17 +11,31 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { canAccessPath } from '../../utils/permissions.js';
+
+const ICONS = {
+  LayoutDashboard,
+  Users,
+  Package,
+  Warehouse,
+  ClipboardList,
+  FileText,
+  Truck,
+  UserCog,
+  Settings,
+};
 
 const NAV_ITEMS = [
-  { label: 'Dashboard', to: '/', icon: LayoutDashboard, end: true },
-  { label: 'Sales Orders', to: '/sales-orders', icon: ClipboardList },
-  { label: 'Dispatch & Delivery', to: '/dispatch', icon: Truck },
-  { label: 'Customers', to: '/customers', icon: Users },
-  { label: 'Products', to: '/products', icon: Package },
-  { label: 'Inventory', to: '/inventory', icon: Warehouse },
-  { label: 'Invoices', to: '/invoices', icon: FileText },
-  { label: 'Team & Roles', to: '/team', icon: UserCog },
-  { label: 'Settings', to: '/settings', icon: Settings },
+  { label: 'Dashboard', to: '/', icon: 'LayoutDashboard', end: true },
+  { label: 'Sales Orders', to: '/sales-orders', icon: 'ClipboardList' },
+  { label: 'Dispatch & Delivery', to: '/dispatch', icon: 'Truck' },
+  { label: 'Customers', to: '/customers', icon: 'Users' },
+  { label: 'Products', to: '/products', icon: 'Package' },
+  { label: 'Inventory', to: '/inventory', icon: 'Warehouse' },
+  { label: 'Invoices', to: '/invoices', icon: 'FileText' },
+  { label: 'Team & Roles', to: '/team', icon: 'UserCog' },
+  { label: 'Settings', to: '/settings', icon: 'Settings' },
 ];
 
 export function BrandMark({ light = true }) {
@@ -62,6 +76,13 @@ export function BrandMark({ light = true }) {
 }
 
 export default function Sidebar({ mobileOpen, onClose }) {
+  const { user, organization } = useAuth();
+  const visibleItems = NAV_ITEMS.filter((item) => canAccessPath(user, item.to));
+  const orgName =
+    organization?.name ||
+    (typeof user?.organizationId === 'object' ? user.organizationId?.name : null) ||
+    (user?.role === 'SUPER_ADMIN' ? 'Platform Administration' : 'Organization');
+
   const navContent = (
     <div className="flex h-full flex-col bg-[#123E3A] text-white">
       <div className="flex h-16 shrink-0 items-center justify-between px-5">
@@ -79,28 +100,31 @@ export default function Sidebar({ mobileOpen, onClose }) {
       </div>
 
       <nav className="mt-2 flex-1 space-y-1 overflow-y-auto px-3 pb-6" aria-label="Primary">
-        {NAV_ITEMS.map(({ label, to, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onClose}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E87524] ${
-                isActive
-                  ? 'bg-[#E87524] text-white shadow-[0_1px_2px_rgba(0,0,0,0.18)]'
-                  : 'text-white/82 hover:bg-[#19504B] hover:text-white'
-              }`
-            }
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
-            <span className="truncate">{label}</span>
-          </NavLink>
-        ))}
+        {visibleItems.map(({ label, to, icon, end }) => {
+          const Icon = ICONS[icon] || LayoutDashboard;
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={onClose}
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E87524] ${
+                  isActive
+                    ? 'bg-[#E87524] text-white shadow-[0_1px_2px_rgba(0,0,0,0.18)]'
+                    : 'text-white/82 hover:bg-[#19504B] hover:text-white'
+                }`
+              }
+            >
+              <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
 
       <div className="border-t border-white/10 px-5 py-4">
-        <p className="text-[12px] font-medium text-white/90">Central Depot</p>
+        <p className="truncate text-[12px] font-medium text-white/90">{orgName}</p>
         <p className="mt-0.5 text-[11px] text-white/60">FMCG Wholesale Operations</p>
       </div>
     </div>

@@ -19,7 +19,8 @@ export const createCustomer = asyncHandler(async (req, res) => {
 export const listCustomers = asyncHandler(async (req, res) => {
   const { items, meta } = await customerService.listCustomers(
     req.query,
-    req.tenantOrgId
+    req.tenantOrgId,
+    req.user
   );
   return sendSuccess(res, {
     message: 'Customers fetched.',
@@ -31,7 +32,8 @@ export const listCustomers = asyncHandler(async (req, res) => {
 export const getCustomerById = asyncHandler(async (req, res) => {
   const data = await customerService.getCustomerWithHistory(
     req.params.id,
-    req.tenantOrgId
+    req.tenantOrgId,
+    req.user
   );
   return sendSuccess(res, {
     message: 'Customer details fetched.',
